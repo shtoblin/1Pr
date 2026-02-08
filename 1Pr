@@ -1,0 +1,267 @@
+import os
+from abc import ABC, abstractmethod
+
+class Person(ABC):
+    def __init__(self, name, id_num):
+        self.__name = name
+        self.__id = id_num
+    
+    def get_name(self): return self.__name
+    def get_id(self): return self.__id
+    
+    @abstractmethod
+    def get_role(self): pass
+
+class User(Person):
+    def __init__(self, name, id_num):
+        super().__init__(name, id_num)
+        self.__borrowed_books = []
+    
+    def get_role(self): return "Пользователь"
+    def get_borrowed_books(self): return self.__borrowed_books.copy()
+    def add_borrowed_book(self, title):
+        if title not in self.__borrowed_books: self.__borrowed_books.append(title)
+    def remove_borrowed_book(self, title):
+        if title in self.__borrowed_books: self.__borrowed_books.remove(title)
+
+class Librarian(Person):
+    def get_role(self): return "Библиотекарь"
+
+class Book:
+    def __init__(self, title, author, year):
+        self.__title = title
+        self.__author = author
+        self.__year = year
+        self.__is_borrowed = False
+        self.__borrower_id = None
+    
+    def get_title(self): return self.__title
+    def get_author(self): return self.__author
+    def get_year(self): return self.__year
+    def is_borrowed(self): return self.__is_borrowed
+    def get_borrower_id(self): return self.__borrower_id
+    
+    def borrow(self, user_id):
+        if not self.__is_borrowed:
+            self.__is_borrowed = True
+            self.__borrower_id = user_id
+            return True
+        return False
+    
+    def return_book(self):
+        if self.__is_borrowed:
+            self.__is_borrowed = False
+            self.__borrower_id = None
+            return True
+        return False
+    
+    def __str__(self):
+        status = f"Выдана (ID: {self.__borrower_id})" if self.__is_borrowed else "Доступна"
+        return f"'{self.__title}' - {self.__author} ({self.__year}) - {status}"
+
+class Library:
+    def __init__(self):
+        self.books = []
+        self.users = []
+        self.librarians = []
+        self.current_user = None
+        self.data_dir = "library_data"
+        if not os.path.exists(self.data_dir): os.makedirs(self.data_dir)
+        self.load_data()
+    
+    def save_data(self):
+        try:
+            with open(os.path.join(self.data_dir, "books.txt"), "w", encoding="utf-8") as f:
+                for b in self.books: f.write(f"{b.get_title()};{b.get_author()};{b.get_year()};{b.is_borrowed()};{b.get_borrower_id()}\n")
+            with open(os.path.join(self.data_dir, "users.txt"), "w", encoding="utf-8") as f:
+                for u in self.users: f.write(f"{u.get_name()};{u.get_id()};{','.join(u.get_borrowed_books())}\n")
+            with open(os.path.join(self.data_dir, "librarians.txt"), "w", encoding="utf-8") as f:
+                for l in self.librarians: f.write(f"{l.get_name()};{l.get_id()}\n")
+        except: print("Ошибка сохранения")
+    
+    def load_data(self):
+        try:
+            books_file = os.path.join(self.data_dir, "books.txt")
+            if os.path.exists(books_file):
+                with open(books_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if line.strip():
+                            p = line.strip().split(";")
+                            if len(p) >= 3:
+                                b = Book(p[0], p[1], int(p[2]))
+                                if len(p) >= 5 and p[3] == "True": b.borrow(p[4] if p[4] != "None" else None)
+                                self.books.append(b)
+            users_file = os.path.join(self.data_dir, "users.txt")
+            if os.path.exists(users_file):
+                with open(users_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if line.strip():
+                            p = line.strip().split(";")
+                            if len(p) >= 2:
+                                u = User(p[0], p[1])
+                                if len(p) >= 3 and p[2]:
+                                    for title in p[2].split(","): u.add_borrowed_book(title)
+                                self.users.append(u)
+            libs_file = os.path.join(self.data_dir, "librarians.txt")
+            if os.path.exists(libs_file):
+                with open(libs_file, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if line.strip():
+                            p = line.strip().split(";")
+                            if len(p) >= 2: self.librarians.append(Librarian(p[0], p[1]))
+        except: self.create_sample_data()
+    
+    def create_sample_data(self):
+        self.librarians.append(Librarian("Иванова Мария", "LIB001"))
+        self.users.append(User("Сидоров Иван", "USER001"))
+        self.users.append(User("Кузнецова Анна", "USER002"))
+        sample_books = [
+            ("Преступление и наказание", "Ф.М. Достоевский", 1866),
+            ("Война и мир", "Л.Н. Толстой", 1869),
+            ("Мастер и Маргарита", "М.А. Булгаков", 1967)
+        ]
+        for title, author, year in sample_books: self.books.append(Book(title, author, year))
+        if self.books and self.users: 
+            self.books[0].borrow(self.users[0].get_id())
+            self.users[0].add_borrowed_book(self.books[0].get_title())
+        self.save_data()
+    def librarian_menu(self):
+        while True:
+            print("\n=== МЕНЮ БИБЛИОТЕКАРЯ ===")
+            print("1. Добавить книгу 2. Удалить книгу 3. Регистрация пользователя")
+            print("4. Список пользователей 5. Список книг 6. Выход")
+            choice = input("Выберите: ").strip()
+            
+            if choice == "1":
+                title = input("Название: ").strip()
+                author = input("Автор: ").strip()
+                year = input("Год: ").strip()
+                if title and author and year.isdigit():
+                    if not any(b.get_title().lower() == title.lower() and b.get_author().lower() == author.lower() for b in self.books):
+                        self.books.append(Book(title, author, int(year)))
+                        print("Книга добавлена!")
+                        self.save_data()
+                    else: print("Книга уже есть!")
+                else: print("Ошибка ввода!")
+            
+            elif choice == "2":
+                if not self.books: print("Нет книг!"); continue
+                for i, b in enumerate(self.books, 1): print(f"{i}. {b}")
+                try:
+                    num = int(input("Номер для удаления: ")) - 1
+                    if 0 <= num < len(self.books):
+                        if self.books[num].is_borrowed(): print("Книга выдана!"); continue
+                        for u in self.users: u.remove_borrowed_book(self.books[num].get_title())
+                        print(f"Удалена: {self.books.pop(num).get_title()}")
+                        self.save_data()
+                except: pass
+            
+            elif choice == "3":
+                name = input("Имя пользователя: ").strip()
+                if name and not any(u.get_name().lower() == name.lower() for u in self.users):
+                    self.users.append(User(name, f"USER{len(self.users)+1:03d}"))
+                    print("Пользователь зарегистрирован!")
+                    self.save_data()
+            
+            elif choice == "4":
+                if not self.users: print("Нет пользователей")
+                else:
+                    for u in self.users:
+                        books = u.get_borrowed_books()
+                        print(f"{u.get_name()} (ID: {u.get_id()}) - Взятые: {', '.join(books) if books else 'нет'}")
+            
+            elif choice == "5":
+                if not self.books: print("Нет книг")
+                else: [print(f"{i}. {b}") for i, b in enumerate(self.books, 1)]
+            
+            elif choice == "6": break
+    def user_menu(self):
+        while True:
+            print(f"\n=== МЕНЮ ПОЛЬЗОВАТЕЛЯ ({self.current_user.get_name()}) ===")
+            print("1. Доступные книги 2. Взять книгу 3. Вернуть книгу")
+            print("4. Мои книги 5. Выход")
+            choice = input("Выберите: ").strip()
+            
+            if choice == "1":
+                available = [b for b in self.books if not b.is_borrowed()]
+                if available: [print(f"{i}. '{b.get_title()}' - {b.get_author()}") for i, b in enumerate(available, 1)]
+                else: print("Нет доступных книг")
+            
+            elif choice == "2":
+                available = [b for b in self.books if not b.is_borrowed()]
+                if not available: print("Нет доступных книг"); continue
+                [print(f"{i}. '{b.get_title()}'") for i, b in enumerate(available, 1)]
+                try:
+                    num = int(input("Номер книги: ")) - 1
+                    if 0 <= num < len(available):
+                        for b in self.books:
+                            if b.get_title() == available[num].get_title() and not b.is_borrowed():
+                                if b.borrow(self.current_user.get_id()):
+                                    self.current_user.add_borrowed_book(b.get_title())
+                                    print(f"Вы взяли '{b.get_title()}'")
+                                    self.save_data()
+                                break
+                except: pass
+            
+            elif choice == "3":
+                my_books = self.current_user.get_borrowed_books()
+                if not my_books: print("Нет взятых книг"); continue
+                [print(f"{i}. {title}") for i, title in enumerate(my_books, 1)]
+                try:
+                    num = int(input("Номер для возврата: ")) - 1
+                    if 0 <= num < len(my_books):
+                        for b in self.books:
+                            if b.get_title() == my_books[num] and b.get_borrower_id() == self.current_user.get_id():
+                                if b.return_book():
+                                    self.current_user.remove_borrowed_book(my_books[num])
+                                    print(f"Вы вернули '{my_books[num]}'")
+                                    self.save_data()
+                                break
+                except: pass
+            
+            elif choice == "4":
+                my_books = self.current_user.get_borrowed_books()
+                if my_books: [print(f"{i}. {title}") for i, title in enumerate(my_books, 1)]
+                else: print("Нет взятых книг")
+            
+            elif choice == "5": self.current_user = None; break
+    def login(self):
+        while True:
+            print("\n=== БИБЛИОТЕЧНАЯ СИСТЕМА ===")
+            print("1. Библиотекарь 2. Пользователь 3. Выход")
+            choice = input("Выберите роль: ").strip()
+            
+            if choice == "1":
+                if not self.librarians: 
+                    self.librarians.append(Librarian("Администратор", "ADMIN001"))
+                    self.save_data()
+                name = input("Имя библиотекаря: ").strip()
+                if any(l.get_name().lower() == name.lower() for l in self.librarians):
+                    self.librarian_menu()
+                else: print("Не найдено!")
+            
+            elif choice == "2":
+                if not self.users: 
+                    print("Нет пользователей. Зарегистрируйтесь.")
+                    name = input("Ваше имя: ").strip()
+                    if name:
+                        self.users.append(User(name, f"USER{len(self.users)+1:03d}"))
+                        self.save_data()
+                name = input("Имя пользователя: ").strip()
+                for user in self.users:
+                    if user.get_name().lower() == name.lower():
+                        self.current_user = user
+                        self.user_menu()
+                        break
+                else: print("Пользователь не найден!")
+            
+            elif choice == "3": self.save_data(); print("До свидания!"); exit(0)
+    
+    def run(self):
+        print("Загрузка библиотечной системы...")
+        while True: self.login()
+if __name__ == "__main__":
+    library = Library()
+    try: library.run()
+    except KeyboardInterrupt: library.save_data(); print("\nВыход")
+    except Exception as e: print(f"Ошибка: {e}"); library.save_data()
